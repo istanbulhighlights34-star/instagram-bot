@@ -2,8 +2,8 @@ name: Instagram AI Bot
 
 on:
   schedule:
-    # Türkiye saati: 11:15, 15:15, 19:15, 22:15 (UTC+3) - GitHub Actions saat başı kuyruk darboğazını önlemek için :15
-    - cron: '15 8,12,16,19 * * *'
+    # Türkiye saati 10:07–00:47 arası her 20 dk kontrol; bot.py günlük 6 slotu (10:00, 13:00, 16:00, 19:00, 21:30, 23:00) kaçırmadan paylaşır.
+    - cron: '7,27,47 7-21 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -57,9 +57,12 @@ jobs:
           GEMINI_TEXT_MODEL: gemini-2.5-flash
           GEMINI_IMAGE_MODEL: gemini-nano-banana-2.1
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             python bot.py --dry-run
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            python bot.py --scheduled-slot
           else
             python bot.py
           fi
@@ -78,6 +81,7 @@ jobs:
           git config user.name 'Instagram Bot'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           git add paylasilan_haberler.txt kullanilan_yedek_gorseller.txt
+          if [ -f paylasilan_slotlar.json ]; then git add paylasilan_slotlar.json; fi
           if [ -f kullanilan_oyuncu_gorselleri.json ]; then git add kullanilan_oyuncu_gorselleri.json; fi
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Save published news history'

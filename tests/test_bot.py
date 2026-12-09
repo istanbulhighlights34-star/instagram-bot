@@ -232,6 +232,69 @@ class BotTests(unittest.TestCase):
             Image.new('RGB', (400, 400), 'black').save(src)
             self.assertTrue(bot.render_news_lower_third(src, dst, badge='SON DAKİKA', headline='KARTAL', sub_headline='Özel'))
             self.assertTrue(dst.exists())
+            with Image.open(dst) as img:
+                self.assertEqual(img.size, (1080, 1350))
+
+    def test_render_news_story_vertical(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / 'src.jpg'
+            dst = Path(folder) / 'story.jpg'
+            Image.new('RGB', (600, 400), 'navy').save(src)
+            self.assertTrue(bot.render_news_story(src, dst, badge='TRANSFER İDDİASI', headline='BEŞİKTAŞTAN BÜYÜK HAMLE'))
+            self.assertTrue(dst.exists())
+            with Image.open(dst) as img:
+                self.assertEqual(img.size, (1080, 1920))
+
+    def test_create_news_reel_vertical_with_audio(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / 'src.jpg'
+            dst = Path(folder) / 'reel.mp4'
+            Image.new('RGB', (600, 600), 'darkred').save(src)
+            self.assertTrue(bot.create_news_reel(src, dst, badge='TRANSFER İDDİASI', headline='BEŞİKTAŞTA FLAŞ GELİŞME', sub_headline='Kartalpenche'))
+            self.assertTrue(dst.is_file())
+            self.assertGreater(dst.stat().st_size, 10000)
+
+    def test_daily_six_slots_and_dedup(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo('Europe/Istanbul')
+        self.assertEqual(bot.due_slot(datetime(2026, 12, 9, 10, 7, tzinfo=tz)), '2026-12-09 10:00')
+        self.assertEqual(bot.due_slot(datetime(2026, 12, 9, 21, 47, tzinfo=tz)), '2026-12-09 21:30')
+        self.assertIsNone(bot.due_slot(datetime(2026, 12, 9, 8, 30, tzinfo=tz)))
+        with tempfile.TemporaryDirectory() as folder:
+            slot_file = Path(folder) / 'slots.json'
+            with patch.object(bot, 'SLOT_HISTORY', slot_file):
+                bot.save_published_slot('2026-12-09 10:00')
+                self.assertIn('2026-12-09 10:00', bot.load_published_slots())
+
+    @patch.dict('os.environ', {'GEMINI_API_KEY': 'test-key'})
+    def test_reel_upload_failure_falls_back_to_photo(self):
+        news = {'title': 'Beşiktaş transfer bombası', 'summary': 'Transfer teklifi', 'link': 'https://news.test/reel-fallback'}
+        attempts = []
+        def fake_download(_news, dest):
+            Image.new('RGB', (600, 600), 'black').save(dest, 'JPEG')
+            return True
+        def fake_publish(media_path, caption):
+            attempts.append(Path(media_path).suffix)
+            if str(media_path).endswith('.mp4'):
+                raise RuntimeError('clip_upload failed')
+            return 999
+        def fake_reel(_src, dst, **_kw):
+            Path(dst).write_bytes(b'fake-mp4')
+            return True
+        with patch('bot.get_latest_unposted_news', return_value=news), \
+             patch('bot.generate_caption', return_value='Beşiktaş transfer bombası!\nDetaylar'), \
+             patch('bot.download_article_image', side_effect=fake_download), \
+             patch('bot.render_free_design', return_value=False), \
+             patch('bot.apply_claw_branding', side_effect=lambda s, d, **kw: Image.new('RGB', (1080, 1080), 'black').save(d, 'JPEG') or True), \
+             patch('bot.create_news_reel', side_effect=fake_reel), \
+             patch('bot.publish', side_effect=fake_publish), \
+             patch('bot.publish_story', return_value=True) as story_mock, \
+             patch('bot.save_posted_news') as save:
+            bot.post_news()
+            self.assertEqual(attempts, ['.mp4', '.jpg'])
+            save.assert_called_once_with(news['link'])
+            story_mock.assert_called_once()
 
 
 class ImageSearchTests(unittest.TestCase):
