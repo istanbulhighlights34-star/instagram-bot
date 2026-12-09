@@ -1015,9 +1015,12 @@ def render_news_lower_third(source, destination, badge='SON DAKİKA', headline='
 
 def render_news_story(source_img, destination_jpg, badge='SON DAKİKA', headline=''):
     """Render a 9:16 (1080x1920) vertical Instagram Story pointing followers to the new post."""
-    from PIL import ImageDraw, ImageFilter, ImageOps
+    from PIL import ImageChops, ImageDraw, ImageFilter, ImageOps
     with Image.open(source_img) as original:
         raw = ImageOps.exif_transpose(original).convert('RGB')
+        box = ImageChops.difference(raw, Image.new('RGB', raw.size, raw.getpixel((0, 0)))).getbbox()
+        if box:
+            raw = raw.crop(box)
     w, h = 1080, 1920
     bg = ImageOps.fit(raw, (w, h)).filter(ImageFilter.GaussianBlur(radius=28))
     canvas = bg.convert('RGBA')
@@ -1062,10 +1065,13 @@ def create_news_reel(source_img, destination_mp4, badge='SON DAKİKA', headline=
     """Render a true 9:16 (1080x1920) 7-second Instagram Reel with Ken Burns motion, progress bar and AAC audio."""
     import subprocess, math, tempfile
     import imageio_ffmpeg
-    from PIL import ImageDraw, ImageFilter, ImageOps
+    from PIL import ImageChops, ImageDraw, ImageFilter, ImageOps
 
     with Image.open(source_img) as original:
         raw = ImageOps.exif_transpose(original).convert('RGB')
+        box = ImageChops.difference(raw, Image.new('RGB', raw.size, raw.getpixel((0, 0)))).getbbox()
+        if box:
+            raw = raw.crop(box)
 
     w, h = 1080, 1920
     hero_w, hero_h = 1080, 1020
